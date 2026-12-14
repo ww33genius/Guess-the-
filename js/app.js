@@ -1,14 +1,15 @@
-const TIME_STEPS = [1, 2, 4, 7, 12, 20]; // Segundos desbloqueados por intento
+const TIME_STEPS = [1, 2, 4, 7, 12, 20];
 const MAX_DURATION = TIME_STEPS[TIME_STEPS.length - 1];
 
 const state = {
-  category: "songs",
-  items: [],
-  playedIds: new Set(),
+  items: [],         // Catálogo completo desde songs.json
+  activeGenre: "all",
+  deck: [],          // Mazo filtrado y mezclado de la temática actual
+  deckIndex: 0,      // Posición actual dentro del mazo
   currentItem: null,
   trackData: null,
   attempt: 0,
-  history: [], // 'wrong' | 'skipped' | 'correct'
+  history: [],
   isRoundOver: false,
   isPlaying: false,
   streak: Number(localStorage.getItem("guess_streak") || 0),
@@ -17,9 +18,10 @@ const state = {
 const audio = new Audio();
 let rafId = null;
 
-// Elementos del DOM
 const els = {
-  categorySelect: document.getElementById("categorySelect"),
+  genreSelect: document.getElementById("genreSelect"),
+  shuffleBtn: document.getElementById("shuffleBtn"),
+  deckBadge: document.getElementById("deckBadge"),
   streakBadge: document.getElementById("streakBadge"),
   attemptsGrid: document.getElementById("attemptsGrid"),
   unlockedRange: document.getElementById("unlockedRange"),
@@ -38,12 +40,22 @@ const els = {
   resultStatus: document.getElementById("resultStatus"),
   resultTitle: document.getElementById("resultTitle"),
   resultArtist: document.getElementById("resultArtist"),
+  resultGenre: document.getElementById("resultGenre"),
   fullPreviewAudio: document.getElementById("fullPreviewAudio"),
   shareBtn: document.getElementById("shareBtn"),
   nextBtn: document.getElementById("nextBtn"),
 };
 
-// Normaliza texto para ignorar tildes, mayúsculas y signos
+// Algoritmo Fisher-Yates para mezcla aleatoria uniforme
+function shuffleArray(list) {
+  const arr = [...list];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
 function normalize(str) {
   return str
     .toLowerCase()
@@ -59,14 +71,55 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
-// Dibuja las marcas de segundos en la barra de progreso
+function getItemGenres(item) {
+  if (!item.genre) return ["General"];
+  return Array.isArray(item.genre) ? item.genre : [item.genre];
+}
+
 function renderStepMarkers() {
   els.stepMarkers.innerHTML = TIME_STEPS.slice(0, -1)
     .map((sec) => `<div class="step-marker" style="left: ${(sec / MAX_DURATION) * 100}%"></div>`)
     .join("");
 }
 
-// Consulta iTunes Lookup API por ID (con fallback por query si cambia de región)
+// Detecta automáticamente los géneros en songs.json y llena el selector
+function populateGenreSelector() {
+  const genreCounts = new Map();
+
+  state.items.forEach((item) => {
+    getItemGenres(item).forEach((g) => {
+      genreCounts.set(g, (genreCounts.get(g) || 0) + 1);
+    });
+  });
+
+  const options = [
+    `<option value="all">🎲 Todos los géneros (${state.items.length})</option>`,
+  ];
+
+  Array.from(genreCounts.keys())
+    .sort((a, b) => a.localeCompare(b))
+    .forEach((genre) => {
+      options.push(
+        `<option value="${escapeHtml(genre)}">${escapeHtml(genre)} (${genreCounts.get(genre)})</option>`
+      );
+    });
+
+  els.genreSelect.innerHTML = options.join("");
+}
+
+// Filtra por temática, mezcla el mazo y arranca desde la posición 0
+function setGenreAndShuffle(genre) {
+  state.activeGenre = genre;
+  const filtered =
+    genre === "all"
+      ? state.items
+      : state.items.filter((item) => getItemGenres(item).includes(genre));
+
+  state.deck = shuffleArray(filtered);
+  state.deckIndex = 0;
+  startNewRound();
+}
+
 async function fetchTrackFromItunes(item) {
   let track = null;
 
@@ -85,7 +138,7 @@ async function fetchTrackFromItunes(item) {
   }
 
   if (!track || !track.previewUrl) {
-    throw new Error("No se encontró vista previa de audio para esta canción.");
+    throw new Error("Sin vista previa disponible.");
   }
 
   return {
@@ -94,20 +147,19 @@ async function fetchTrackFromItunes(item) {
   };
 }
 
-// Carga el JSON de la categoría activa
-async function loadCategory(category) {
-  state.category = category;
-  state.playedIds.clear();
-  const res = await fetch(`data/${category}.json`);
-  state.items = await res.json();
-  startNewRound();
-}
-
-// Inicia una nueva ronda
 async function startNewRound() {
   stopAudio();
   els.fullPreviewAudio.pause();
   els.fullPreviewAudio.src = "";
+
+  // Si se completó todo el mazo de la temática, volver a mezclar automáticamente
+  if (state.deckIndex >= state.deck.length) {
+    state.deck = shuffleArray(state.deck);
+    state.deckIndex = 0;
+  }
+
+  state.currentItem = state.deck[state.deckIndex];
+  state.deckIndex++;
 
   state.attempt = 0;
   state.history = [];
@@ -120,16 +172,7 @@ async function startNewRound() {
   els.playBtn.disabled = true;
   els.playBtn.textContent = "Cargando audio...";
   els.streakBadge.textContent = `🔥 Racha: ${state.streak}`;
-
-  // Elegir una canción no repetida
-  let available = state.items.filter((i) => !state.playedIds.has(i.id));
-  if (available.length === 0) {
-    state.playedIds.clear();
-    available = state.items;
-  }
-
-  state.currentItem = available[Math.floor(Math.random() * available.length)];
-  state.playedIds.add(state.currentItem.id);
+  els.deckBadge.textContent = `🎵 ${state.deckIndex} / ${state.deck.length}`;
 
   renderAttempts();
   updateProgressUI();
@@ -140,8 +183,8 @@ async function startNewRound() {
     els.playBtn.disabled = false;
     els.playBtn.textContent = "▶ Escuchar fragmento";
   } catch (err) {
-    els.playBtn.textContent = "⚠️ Error al cargar audio (reintentando...)";
-    setTimeout(startNewRound, 1500);
+    els.playBtn.textContent = "⚠️ Audio no disponible, saltando...";
+    setTimeout(startNewRound, 1200);
   }
 }
 
@@ -173,7 +216,6 @@ function updateProgressUI() {
   }
 }
 
-// Control de reproducción cronometrada
 function togglePlay() {
   if (state.isPlaying) {
     stopAudio();
@@ -209,7 +251,6 @@ function trackPlayback() {
   rafId = requestAnimationFrame(trackPlayback);
 }
 
-// Evaluación de respuestas
 function handleGuess() {
   const raw = els.guessInput.value.trim();
   if (!raw || state.isRoundOver) return;
@@ -277,13 +318,14 @@ function endRound(won) {
   els.resultCover.src = state.trackData.artwork;
   els.resultTitle.textContent = state.currentItem.title;
   els.resultArtist.textContent = state.currentItem.artist;
+  els.resultGenre.textContent = getItemGenres(state.currentItem).join(" • ");
   els.fullPreviewAudio.src = state.trackData.previewUrl;
 
   els.guessSection.classList.add("hidden");
   els.resultCard.classList.remove("hidden");
 }
 
-// Autocompletado dinámico desde el JSON
+// Autocompletado acotado al género seleccionado
 function updateSuggestions() {
   const query = normalize(els.guessInput.value);
   if (!query) {
@@ -291,11 +333,8 @@ function updateSuggestions() {
     return;
   }
 
-  const matches = state.items
-    .filter((item) => {
-      const label = normalize(`${item.title} ${item.artist}`);
-      return label.includes(query);
-    })
+  const matches = state.deck
+    .filter((item) => normalize(`${item.title} ${item.artist}`).includes(query))
     .slice(0, 6);
 
   els.suggestionsList.innerHTML = matches
@@ -308,7 +347,6 @@ function updateSuggestions() {
     .join("");
 }
 
-// Compartir resultado estilo Wordle
 function shareResult() {
   const squares = Array.from({ length: TIME_STEPS.length }, (_, i) => {
     const h = state.history[i];
@@ -318,7 +356,8 @@ function shareResult() {
     return "🟥";
   }).join("");
 
-  const text = `🎧 Guess Hub (${state.currentItem.title})\n${squares}\n🔥 Racha: ${state.streak}`;
+  const genreLabel = state.activeGenre === "all" ? "Mix" : state.activeGenre;
+  const text = `🎧 Guess Hub [${genreLabel}] (${state.currentItem.title})\n${squares}\n🔥 Racha: ${state.streak}`;
   navigator.clipboard.writeText(text);
   els.shareBtn.textContent = "✅ ¡Copiado!";
   setTimeout(() => (els.shareBtn.textContent = "📋 Compartir"), 2000);
@@ -330,6 +369,13 @@ els.submitBtn.addEventListener("click", handleGuess);
 els.skipBtn.addEventListener("click", handleSkip);
 els.nextBtn.addEventListener("click", startNewRound);
 els.shareBtn.addEventListener("click", shareResult);
+els.genreSelect.addEventListener("change", (e) => setGenreAndShuffle(e.target.value));
+els.shuffleBtn.addEventListener("click", () => {
+  setGenreAndShuffle(state.activeGenre);
+  els.shuffleBtn.textContent = "✅ Mezclado";
+  setTimeout(() => (els.shuffleBtn.textContent = "🔀 Mezclar"), 1000);
+});
+
 els.guessInput.addEventListener("input", updateSuggestions);
 els.guessInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") handleGuess();
@@ -342,8 +388,14 @@ els.suggestionsList.addEventListener("click", (e) => {
     handleGuess();
   }
 });
-els.categorySelect.addEventListener("change", (e) => loadCategory(e.target.value));
 
-// Inicialización
-renderStepMarkers();
-loadCategory("songs");
+// Carga inicial
+async function init() {
+  renderStepMarkers();
+  const res = await fetch("data/songs.json");
+  state.items = await res.json();
+  populateGenreSelector();
+  setGenreAndShuffle("all");
+}
+
+init();
