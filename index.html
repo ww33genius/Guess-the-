@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Guess Hub — Catálogo Infinito</title>
+  <title>Guess Hub — Buscador Infinito</title>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
@@ -11,20 +11,36 @@
     <header class="header">
       <h1>🎧 Guess Hub</h1>
       <div class="controls-top">
-        <span class="pool-badge" id="poolBadge" title="Canciones listas en búfer">∞ Catálogo</span>
+        <span class="pool-badge" id="poolBadge">🎵 0 pistas</span>
         <span class="streak-badge" id="streakBadge">🔥 Racha: 0</span>
       </div>
     </header>
 
-    <!-- Selector de temática y salto aleatorio -->
-    <section class="filter-bar">
-      <div class="genre-control">
-        <label for="genreSelect">Temática:</label>
-        <select id="genreSelect" aria-label="Seleccionar temática musical"></select>
+    <!-- Buscador libre de temática / artista / género -->
+    <section class="topic-box">
+      <div class="topic-search-bar">
+        <input
+          type="text"
+          id="themeSearchInput"
+          placeholder="Escribe lo que quieras: artista, anime, género, año..."
+          autocomplete="off"
+        />
+        <button class="btn-topic-search" id="themeSearchBtn">🔍 Buscar</button>
       </div>
-      <button class="btn-shuffle" id="newPoolBtn" title="Explorar otro sector del catálogo">
-        🎲 Otro lote
-      </button>
+
+      <div class="quick-tags" id="quickTags">
+        <button type="button" class="tag-btn active" data-query="">🎲 Mix Global</button>
+        <button type="button" class="tag-btn" data-query="TikTok Hits 2026">📱 TikTok 2026</button>
+        <button type="button" class="tag-btn" data-query="Reggaeton Hits">🔥 Reggaeton</button>
+        <button type="button" class="tag-btn" data-query="Rock Classics">🎸 Rock</button>
+        <button type="button" class="tag-btn" data-query="Anime Opening">⛩️ Anime</button>
+        <button type="button" class="tag-btn" data-query="80s Hits">📼 80s</button>
+      </div>
+
+      <div class="active-topic-bar">
+        <span id="activeTopicLabel">Jugando: <strong>Mix Global</strong></span>
+        <button class="btn-reshuffle" id="newPoolBtn" title="Mezclar canciones">🔀 Mezclar</button>
+      </div>
     </section>
 
     <main>
@@ -45,16 +61,16 @@
           </div>
         </div>
 
-        <button class="btn-play" id="playBtn" disabled>Explorando catálogo...</button>
+        <button class="btn-play" id="playBtn" disabled>Cargando canciones...</button>
       </section>
 
-      <!-- Formulario con autocompletado en vivo -->
+      <!-- Formulario de respuesta -->
       <section class="guess-section" id="guessSection">
         <div class="autocomplete-wrapper">
           <input
             type="text"
             id="guessInput"
-            placeholder="Busca cualquier canción o artista..."
+            placeholder="¿Cómo se llama esta canción?"
             autocomplete="off"
           />
           <ul class="suggestions-list" id="suggestionsList"></ul>
