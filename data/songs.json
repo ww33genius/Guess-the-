@@ -1,0 +1,58 @@
+[
+  {
+    "id": "song_01",
+    "title": "Blinding Lights",
+    "artist": "The Weeknd",
+    "itunesId": "1488408568",
+    "query": "The Weeknd Blinding Lights"
+  },
+  {
+    "id": "song_02",
+    "title": "Bohemian Rhapsody",
+    "artist": "Queen",
+    "itunesId": "1440806723",
+    "query": "Queen Bohemian Rhapsody"
+  },
+  {
+    "id": "song_03",
+    "title": "Shape of You",
+    "artist": "Ed Sheeran",
+    "itunesId": "1193701392",
+    "query": "Ed Sheeran Shape of You"
+  },
+  {
+    "id": "song_04",
+    "title": "Smells Like Teen Spirit",
+    "artist": "Nirvana",
+    "itunesId": "1440783625",
+    "query": "Nirvana Smells Like Teen Spirit"
+  },
+  {
+    "id": "song_05",
+    "title": "Take On Me",
+    "artist": "a-ha",
+    "itunesId": "1039403763",
+    "query": "a-ha Take On Me"
+  },
+  {
+    "id": "song_06",
+    "title": "Bad Guy",
+    "artist": "Billie Eilish",
+    "itunesId": "1450695739",
+    "query": "Billie Eilish bad guy"
+  },
+  {
+    "id": "song_07",
+    "title": "Get Lucky",
+    "artist": "Daft Punk",
+    "itunesId": "617154366",
+    "query": "Daft Punk Get Lucky"
+  },
+  {
+    "id": "song_08",
+    "title": "Billie Jean",
+    "artist": "Michael Jackson",
+    "itunesId": "269573364",
+    "query": "Michael Jackson Billie Jean"
+  }
+]
