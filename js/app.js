@@ -1,7 +1,7 @@
 const TIME_STEPS = [1, 2, 4, 7, 12, 20];
 const MAX_DURATION = TIME_STEPS[TIME_STEPS.length - 1];
 
-const catalog = new InfiniteCatalog();
+const catalog = new CustomCatalog();
 const audio = new Audio();
 let rafId = null;
 let searchDebounce = null;
@@ -16,7 +16,10 @@ const state = {
 };
 
 const els = {
-  genreSelect: document.getElementById("genreSelect"),
+  themeSearchInput: document.getElementById("themeSearchInput"),
+  themeSearchBtn: document.getElementById("themeSearchBtn"),
+  quickTags: document.getElementById("quickTags"),
+  activeTopicLabel: document.getElementById("activeTopicLabel"),
   newPoolBtn: document.getElementById("newPoolBtn"),
   poolBadge: document.getElementById("poolBadge"),
   streakBadge: document.getElementById("streakBadge"),
@@ -58,16 +61,26 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
-function populateThemes() {
-  els.genreSelect.innerHTML = Object.entries(THEMES)
-    .map(([key, cfg]) => `<option value="${key}">${cfg.label}</option>`)
-    .join("");
-}
-
 function renderStepMarkers() {
   els.stepMarkers.innerHTML = TIME_STEPS.slice(0, -1)
     .map((sec) => `<div class="step-marker" style="left: ${(sec / MAX_DURATION) * 100}%"></div>`)
     .join("");
+}
+
+function applyCustomTopic(query) {
+  const cleanQuery = query.trim();
+  catalog.setCustomQuery(cleanQuery);
+
+  // Actualizar estado visual de los botones rápidos
+  document.querySelectorAll(".tag-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.query.toLowerCase() === cleanQuery.toLowerCase());
+  });
+
+  els.activeTopicLabel.innerHTML = cleanQuery
+    ? `Jugando: <strong>"${escapeHtml(cleanQuery)}"</strong>`
+    : `Jugando: <strong>Mix Global</strong>`;
+
+  startNewRound();
 }
 
 async function startNewRound() {
@@ -78,13 +91,14 @@ async function startNewRound() {
   state.attempt = 0;
   state.history = [];
   state.isRoundOver = false;
+  state.currentSong = null;
 
   els.resultCard.classList.add("hidden");
   els.guessSection.classList.remove("hidden");
   els.guessInput.value = "";
   els.suggestionsList.innerHTML = "";
   els.playBtn.disabled = true;
-  els.playBtn.textContent = "Buscando canción aleatoria...";
+  els.playBtn.textContent = "Buscando canción...";
   els.streakBadge.textContent = `🔥 Racha: ${state.streak}`;
 
   renderAttempts();
@@ -93,12 +107,16 @@ async function startNewRound() {
   try {
     state.currentSong = await catalog.getNextSong();
     audio.src = state.currentSong.previewUrl;
-    els.poolBadge.textContent = `∞ Búfer: ${catalog.buffer.length}`;
+    els.poolBadge.textContent = `🎵 ${catalog.buffer.length + 1} en cola`;
     els.playBtn.disabled = false;
     els.playBtn.textContent = "▶ Escuchar fragmento";
   } catch (err) {
-    els.playBtn.textContent = "⚠️ Reintentando conexión...";
-    setTimeout(startNewRound, 1500);
+    els.poolBadge.textContent = "🎵 0 pistas";
+    if (err.message === "NO_RESULTS") {
+      els.playBtn.textContent = `⚠️ Sin resultados para "${catalog.customQuery}". Prueba otra búsqueda.`;
+    } else {
+      els.playBtn.textContent = "⚠️ Error de red. Pulsa Mezclar para reintentar.";
+    }
   }
 }
 
@@ -196,7 +214,7 @@ function handleGuess() {
 }
 
 function handleSkip() {
-  if (state.isRoundOver) return;
+  if (state.isRoundOver || !state.currentSong) return;
   state.history.push({ type: "skipped", label: "⏭️ Saltado" });
   advanceAttempt();
 }
@@ -241,7 +259,7 @@ function endRound(won) {
   els.resultCard.classList.remove("hidden");
 }
 
-// Autocompletado en tiempo real sobre todo iTunes
+// Autocompletado en tiempo real para adivinar la canción
 function handleInputAutocomplete() {
   clearTimeout(searchDebounce);
   const query = els.guessInput.value.trim();
@@ -255,15 +273,15 @@ function handleInputAutocomplete() {
     try {
       const suggestions = await catalog.searchLiveSuggestions(query);
 
-      // Asegurar que si la canción actual coincide con lo escrito, aparezca en la lista
+      // Si la canción actual coincide con lo escrito, asegurar que salga arriba
       if (
         state.currentSong &&
         normalize(`${state.currentSong.title} ${state.currentSong.artist}`).includes(normalize(query))
       ) {
-        const alreadyIncluded = suggestions.some(
+        const exists = suggestions.some(
           (s) => normalize(s.title) === normalize(state.currentSong.title)
         );
-        if (!alreadyIncluded) {
+        if (!exists) {
           suggestions.unshift({
             title: state.currentSong.title,
             artist: state.currentSong.artist,
@@ -295,29 +313,43 @@ function shareResult() {
     return "🟥";
   }).join("");
 
-  const themeLabel = THEMES[catalog.activeThemeKey].label;
-  const text = `🎧 Guess Hub [${themeLabel}]\n${squares}\n🔥 Racha: ${state.streak}`;
+  const topicLabel = catalog.customQuery || "Mix Global";
+  const text = `🎧 Guess Hub [${topicLabel}]\n${squares}\n🔥 Racha: ${state.streak}`;
   navigator.clipboard.writeText(text);
   els.shareBtn.textContent = "✅ ¡Copiado!";
   setTimeout(() => (els.shareBtn.textContent = "📋 Compartir"), 2000);
 }
 
-// Eventos
+// Eventos del buscador de temática
+els.themeSearchBtn.addEventListener("click", () => {
+  applyCustomTopic(els.themeSearchInput.value);
+});
+
+els.themeSearchInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    applyCustomTopic(els.themeSearchInput.value);
+  }
+});
+
+els.quickTags.addEventListener("click", (e) => {
+  const btn = e.target.closest(".tag-btn");
+  if (!btn) return;
+  const q = btn.dataset.query;
+  els.themeSearchInput.value = q;
+  applyCustomTopic(q);
+});
+
+els.newPoolBtn.addEventListener("click", () => {
+  catalog.reshuffleBuffer();
+  startNewRound();
+});
+
+// Eventos del reproductor y juego
 els.playBtn.addEventListener("click", togglePlay);
 els.submitBtn.addEventListener("click", handleGuess);
 els.skipBtn.addEventListener("click", handleSkip);
 els.nextBtn.addEventListener("click", startNewRound);
 els.shareBtn.addEventListener("click", shareResult);
-
-els.genreSelect.addEventListener("change", (e) => {
-  catalog.setTheme(e.target.value);
-  startNewRound();
-});
-
-els.newPoolBtn.addEventListener("click", () => {
-  catalog.setTheme(catalog.activeThemeKey);
-  startNewRound();
-});
 
 els.guessInput.addEventListener("input", handleInputAutocomplete);
 els.guessInput.addEventListener("keydown", (e) => {
@@ -334,6 +366,5 @@ els.suggestionsList.addEventListener("click", (e) => {
 });
 
 // Inicio
-populateThemes();
 renderStepMarkers();
 startNewRound();
