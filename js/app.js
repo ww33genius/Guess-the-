@@ -18,8 +18,8 @@ const state = {
 const els = {
   themeSearchInput: document.getElementById("themeSearchInput"),
   themeSearchBtn: document.getElementById("themeSearchBtn"),
-  quickTags: document.getElementById("quickTags"),
   activeTopicLabel: document.getElementById("activeTopicLabel"),
+  resetTopicBtn: document.getElementById("resetTopicBtn"),
   newPoolBtn: document.getElementById("newPoolBtn"),
   poolBadge: document.getElementById("poolBadge"),
   streakBadge: document.getElementById("streakBadge"),
@@ -71,14 +71,13 @@ function applyCustomTopic(query) {
   const cleanQuery = query.trim();
   catalog.setCustomQuery(cleanQuery);
 
-  // Actualizar estado visual de los botones rápidos
-  document.querySelectorAll(".tag-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.query.toLowerCase() === cleanQuery.toLowerCase());
-  });
-
-  els.activeTopicLabel.innerHTML = cleanQuery
-    ? `Jugando: <strong>"${escapeHtml(cleanQuery)}"</strong>`
-    : `Jugando: <strong>Mix Global</strong>`;
+  if (cleanQuery) {
+    els.activeTopicLabel.innerHTML = `Jugando: <strong>"${escapeHtml(cleanQuery)}"</strong>`;
+    els.resetTopicBtn.classList.remove("hidden");
+  } else {
+    els.activeTopicLabel.innerHTML = `Jugando: <strong>Mix Global</strong>`;
+    els.resetTopicBtn.classList.add("hidden");
+  }
 
   startNewRound();
 }
@@ -273,7 +272,6 @@ function handleInputAutocomplete() {
     try {
       const suggestions = await catalog.searchLiveSuggestions(query);
 
-      // Si la canción actual coincide con lo escrito, asegurar que salga arriba
       if (
         state.currentSong &&
         normalize(`${state.currentSong.title} ${state.currentSong.artist}`).includes(normalize(query))
@@ -331,12 +329,9 @@ els.themeSearchInput.addEventListener("keydown", (e) => {
   }
 });
 
-els.quickTags.addEventListener("click", (e) => {
-  const btn = e.target.closest(".tag-btn");
-  if (!btn) return;
-  const q = btn.dataset.query;
-  els.themeSearchInput.value = q;
-  applyCustomTopic(q);
+els.resetTopicBtn.addEventListener("click", () => {
+  els.themeSearchInput.value = "";
+  applyCustomTopic("");
 });
 
 els.newPoolBtn.addEventListener("click", () => {
