@@ -135,13 +135,11 @@ class CustomCatalog {
     return song;
   }
 
-  // Analiza la búsqueda para detectar restricciones de época/año y limpiar el género base
   parseQueryIntent(rawQuery) {
     let norm = normalizeText(rawQuery);
     let minYear = null;
     let maxYear = null;
 
-    // 1. Detectar palabras de antigüedad ("antiguo", "viejo", "clasico", "old school", "retro")
     if (/\b(antiguo|antigua|antiguos|antiguas|viejo|vieja|viejos|viejas|old school|oldschool)\b/.test(norm)) {
       minYear = 1970;
       maxYear = 2013;
@@ -152,7 +150,6 @@ class CustomCatalog {
       norm = norm.replace(/\b(clasico|clasica|clasicos|clasicas|retro)\b/g, "");
     }
 
-    // 2. Detectar décadas explícitas ("80s", "90s", "2000s", "2010s", "ochentas", "noventas")
     if (/\b(70s|setentas|anos 70)\b/.test(norm)) {
       minYear = 1970;
       maxYear = 1979;
@@ -175,7 +172,6 @@ class CustomCatalog {
       norm = norm.replace(/\b(2010s|anos 2010)\b/g, "");
     }
 
-    // 3. Detectar año exacto de 4 dígitos (ej. "2016", "1998")
     const exactYearMatch = norm.match(/\b(19\d{2}|20\d{2})\b/);
     if (exactYearMatch) {
       const y = Number(exactYearMatch[1]);
@@ -184,7 +180,6 @@ class CustomCatalog {
       norm = norm.replace(exactYearMatch[0], "");
     }
 
-    // Limpiar conectores sobrantes
     let coreQuery = norm
       .replace(/\b(de|los|las|del|el|la|musica|canciones|temas|hits)\b/g, " ")
       .replace(/\s+/g, " ")
@@ -213,6 +208,19 @@ class CustomCatalog {
     if (!intent.hasEraFilter) return true;
     if (!year || Number.isNaN(year)) return false;
     return year >= intent.minYear && year <= intent.maxYear;
+  }
+
+  // Elige años representativos dentro del rango para ampliar el catálogo histórico
+  getEraAnchorYears(intent) {
+    if (!intent.hasEraFilter) return [];
+    const span = intent.maxYear - intent.minYear;
+    if (span === 0) return [intent.minYear];
+
+    const candidates = [];
+    for (let y = intent.minYear; y <= intent.maxYear; y += 2) {
+      candidates.push(y);
+    }
+    return shuffleList(candidates).slice(0, 4);
   }
 
   async fillBuffer() {
@@ -280,16 +288,19 @@ class CustomCatalog {
     };
 
     const encodedCore = encodeURIComponent(intent.coreQuery);
+    const offsetBase = Math.floor(Math.random() * 120);
     const deezerUrls = [
       `https://api.deezer.com/search?q=${encodedCore}&order=RANKING&limit=100&index=0`,
-      `https://api.deezer.com/search?q=${encodedCore}&order=RANKING&limit=100&index=100`,
+      `https://api.deezer.com/search?q=${encodedCore}&order=RANKING&limit=100&index=${offsetBase}`,
     ];
 
-    if (intent.hasEraFilter && intent.maxYear <= 2013) {
-      const anchorYear = Math.min(intent.maxYear, 2006);
-      deezerUrls.push(
-        `https://api.deezer.com/search?q=${encodeURIComponent(`${intent.coreQuery} ${anchorYear}`)}&order=RANKING&limit=80`
-      );
+    if (intent.hasEraFilter) {
+      const anchorYears = this.getEraAnchorYears(intent);
+      anchorYears.forEach((yr) => {
+        deezerUrls.push(
+          `https://api.deezer.com/search?q=${encodeURIComponent(`${intent.coreQuery} ${yr}`)}&order=RANKING&limit=75`
+        );
+      });
     }
 
     const [itunesTracks, ...deezerResponses] = await Promise.all([
@@ -324,7 +335,10 @@ class CustomCatalog {
 
     if (intent.hasEraFilter) {
       const preFiltered = candidates.filter((c) => !c.year || this.isYearValid(c.year, intent));
-      const toVerify = preFiltered.slice(0, 55);
+      // Revisar hasta 140 candidatos mezclando los más populares con otros del lote
+      const topSlice = preFiltered.slice(0, 80);
+      const extraSlice = shuffleList(preFiltered.slice(80, 220)).slice(0, 60);
+      const toVerify = [...topSlice, ...extraSlice];
 
       await Promise.allSettled(
         toVerify.map(async (item) => {
@@ -345,20 +359,22 @@ class CustomCatalog {
       candidates = toVerify.filter((item) => this.isYearValid(item.year, intent));
     }
 
-    const popularOnly = candidates.filter((c) => c.rank >= 420000);
-    if (popularOnly.length >= 10) {
-      return popularOnly.slice(0, 55);
+    const minRankThreshold = intent.hasEraFilter ? 240000 : 400000;
+    const popularOnly = candidates.filter((c) => c.rank >= minRankThreshold);
+
+    if (popularOnly.length >= 12) {
+      return popularOnly.slice(0, 100);
     }
 
-    return candidates.slice(0, 25);
+    return candidates.slice(0, 50);
   }
 
   async fetchItunesTracks(term) {
     try {
       const encoded = encodeURIComponent(term);
       const [resUS, resMX] = await Promise.all([
-        fetch(`https://itunes.apple.com/search?term=${encoded}&media=music&entity=song&country=US&limit=150`).then((r) => r.json()),
-        fetch(`https://itunes.apple.com/search?term=${encoded}&media=music&entity=song&country=MX&limit=150`).then((r) => r.json()),
+        fetch(`https://itunes.apple.com/search?term=${encoded}&media=music&entity=song&country=US&limit=200`).then((r) => r.json()),
+        fetch(`https://itunes.apple.com/search?term=${encoded}&media=music&entity=song&country=MX&limit=200`).then((r) => r.json()),
       ]);
 
       const combined = [...(resUS.results || []), ...(resMX.results || [])];
@@ -367,7 +383,7 @@ class CustomCatalog {
         artist: t.artistName,
         previewUrl: t.previewUrl,
         artwork: t.artworkUrl100 ? t.artworkUrl100.replace("100x100bb", "300x300bb") : "",
-        rank: Math.max(250000, 520000 - (index % 150) * 2000),
+        rank: Math.max(220000, 520000 - (index % 200) * 1500),
         genre: t.primaryGenreName || "Música",
         year: t.releaseDate ? new Date(t.releaseDate).getFullYear() : null,
       }));
