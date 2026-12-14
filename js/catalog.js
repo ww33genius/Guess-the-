@@ -1,39 +1,14 @@
-const JUNK_REGEX = /\b(karaoke|tribute|ringtone|8-bit|lullaby|instrumental cover|made famous by|originally performed|workout remix|cover version|soundalike|nightcore|slowed|reverb|sped up)\b/i;
+const JUNK_REGEX = /\b(karaoke|tribute|ringtone|8-bit|lullaby|instrumental cover|made famous by|originally performed|workout remix|cover version|soundalike|nightcore|slowed|reverb|sped up|en silencio)\b/i;
 
-// Expansión puramente conceptual (sin nombres de artistas) para ampliar búsquedas generales
-const CONCEPT_EXPANSIONS = [
-  {
-    pattern: /\b(opening|openings)\b/,
-    queries: ["anime opening", "opening anime", "anime hits", "jpop anime"],
-  },
-  {
-    pattern: /\b(ending|endings)\b/,
-    queries: ["anime ending", "ending anime", "anime ost"],
-  },
-  {
-    pattern: /\b(reggaeton antiguo|reggaeton viejo|perreo antiguo|old school reggaeton|reggaeton clasico)\b/,
-    queries: ["reggaeton antiguo", "reggaeton clasico", "old school reggaeton", "perreo clasico"],
-  },
-  {
-    pattern: /\b(rock en espanol|rock latino|rock nacional)\b/,
-    queries: ["rock en espanol", "rock latino clasico", "rock nacional"],
-  },
-  {
-    pattern: /\b(videojuegos|gaming|juegos|gamer)\b/,
-    queries: ["video game music", "video game soundtrack", "gaming music"],
-  },
-  {
-    pattern: /\b(80s|ochentas|anos 80)\b/,
-    queries: ["80s hits", "clasicos 80s", "80s classics"],
-  },
-  {
-    pattern: /\b(90s|noventas|anos 90)\b/,
-    queries: ["90s hits", "clasicos 90s", "90s classics"],
-  },
-  {
-    pattern: /\b(2000s|dosmil|anos 2000)\b/,
-    queries: ["2000s hits", "clasicos 2000", "2000s classics"],
-  },
+// Detecta artistas genéricos de compilaciones spam (ej. "Mix Reggaeton Antiguo")
+const SPAM_ARTIST_REGEX = /\b(mix\s|exitos|clasicos|antiguo|hits\s20|top\s\d+|varios artistas|various artists|party mix|workout)\b/i;
+
+// Descriptores conceptuales sin nombres de artistas
+const CONCEPT_MAP = [
+  { pattern: /\b(opening|openings)\b/, baseQuery: "anime opening" },
+  { pattern: /\b(ending|endings)\b/, baseQuery: "anime ending" },
+  { pattern: /\b(videojuegos|gaming|juegos|gamer)\b/, baseQuery: "video game soundtrack" },
+  { pattern: /\b(peliculas|cine|soundtrack|bandas sonoras)\b/, baseQuery: "movie soundtrack" },
 ];
 
 let jsonpCounter = 0;
@@ -156,14 +131,85 @@ class CustomCatalog {
     return song;
   }
 
-  expandConcept(query) {
-    const norm = normalizeText(query);
-    for (const rule of CONCEPT_EXPANSIONS) {
-      if (rule.pattern.test(norm)) {
-        return rule.queries;
+  // Analiza la búsqueda para detectar restricciones de época/año y limpiar el género base
+  parseQueryIntent(rawQuery) {
+    let norm = normalizeText(rawQuery);
+    let minYear = null;
+    let maxYear = null;
+
+    // 1. Detectar palabras de antigüedad ("antiguo", "viejo", "clasico", "old school", "retro")
+    if (/\b(antiguo|antigua|antiguos|antiguas|viejo|vieja|viejos|viejas|old school|oldschool)\b/.test(norm)) {
+      minYear = 1970;
+      maxYear = 2013;
+      norm = norm.replace(/\b(antiguo|antigua|antiguos|antiguas|viejo|vieja|viejos|viejas|old school|oldschool)\b/g, "");
+    } else if (/\b(clasico|clasica|clasicos|clasicas|retro)\b/.test(norm)) {
+      minYear = 1960;
+      maxYear = 2010;
+      norm = norm.replace(/\b(clasico|clasica|clasicos|clasicas|retro)\b/g, "");
+    }
+
+    // 2. Detectar décadas explícitas ("80s", "90s", "2000s", "2010s", "ochentas", "noventas")
+    if (/\b(70s|setentas|anos 70)\b/.test(norm)) {
+      minYear = 1970;
+      maxYear = 1979;
+      norm = norm.replace(/\b(70s|setentas|anos 70)\b/g, "");
+    } else if (/\b(80s|ochentas|anos 80)\b/.test(norm)) {
+      minYear = 1980;
+      maxYear = 1989;
+      norm = norm.replace(/\b(80s|ochentas|anos 80)\b/g, "");
+    } else if (/\b(90s|noventas|anos 90)\b/.test(norm)) {
+      minYear = 1990;
+      maxYear = 1999;
+      norm = norm.replace(/\b(90s|noventas|anos 90)\b/g, "");
+    } else if (/\b(2000s|dosmil|anos 2000)\b/.test(norm)) {
+      minYear = 2000;
+      maxYear = 2009;
+      norm = norm.replace(/\b(2000s|dosmil|anos 2000)\b/g, "");
+    } else if (/\b(2010s|anos 2010)\b/.test(norm)) {
+      minYear = 2010;
+      maxYear = 2019;
+      norm = norm.replace(/\b(2010s|anos 2010)\b/g, "");
+    }
+
+    // 3. Detectar año exacto de 4 dígitos (ej. "2016", "1998")
+    const exactYearMatch = norm.match(/\b(19\d{2}|20\d{2})\b/);
+    if (exactYearMatch) {
+      const y = Number(exactYearMatch[1]);
+      minYear = y;
+      maxYear = y;
+      norm = norm.replace(exactYearMatch[0], "");
+    }
+
+    // Limpiar conectores sobrantes ("de", "los", "las", "del", "musica", "canciones")
+    let coreQuery = norm
+      .replace(/\b(de|los|las|del|el|la|musica|canciones|temas|hits)\b/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (!coreQuery) {
+      coreQuery = "hits";
+    }
+
+    // Mapear conceptos generales si aplican
+    for (const rule of CONCEPT_MAP) {
+      if (rule.pattern.test(coreQuery)) {
+        coreQuery = rule.baseQuery;
+        break;
       }
     }
-    return [query];
+
+    return {
+      coreQuery,
+      hasEraFilter: minYear !== null || maxYear !== null,
+      minYear: minYear || 1900,
+      maxYear: maxYear || new Date().getFullYear(),
+    };
+  }
+
+  isYearValid(year, intent) {
+    if (!intent.hasEraFilter) return true;
+    if (!year || Number.isNaN(year)) return false;
+    return year >= intent.minYear && year <= intent.maxYear;
   }
 
   async fillBuffer() {
@@ -172,7 +218,7 @@ class CustomCatalog {
 
     try {
       const candidates = this.customQuery
-        ? await this.discoverRecognizedTracks(this.customQuery)
+        ? await this.discoverPopularTracks(this.customQuery)
         : await this.searchGlobalCharts();
 
       this.buffer.push(...shuffleList(candidates));
@@ -181,15 +227,16 @@ class CustomCatalog {
     }
   }
 
-  // Algoritmo de descubrimiento: cruza ranking individual de pista + consenso multi-playlist + iTunes
-  async discoverRecognizedTracks(query) {
-    const terms = this.expandConcept(query);
-    const allowJunk = JUNK_REGEX.test(query);
+  // Motor principal: 100% basado en popularidad individual de canción (rank) + verificación de año real
+  async discoverPopularTracks(rawQuery) {
+    const intent = this.parseQueryIntent(rawQuery);
+    const allowJunk = JUNK_REGEX.test(rawQuery);
     const trackMap = new Map();
 
-    const registerTrack = (raw, sourceType) => {
+    const registerCandidate = (raw, source) => {
       if (!raw.title || !raw.artist) return;
       if (!allowJunk && (JUNK_REGEX.test(raw.title) || JUNK_REGEX.test(raw.artist))) return;
+      if (SPAM_ARTIST_REGEX.test(raw.artist)) return;
 
       const cleanTitle = cleanTrackTitle(raw.title);
       if (!cleanTitle) return;
@@ -198,155 +245,137 @@ class CustomCatalog {
       if (this.playedKeys.has(uniqueKey)) return;
 
       const rank = Number(raw.rank || 0);
+      const year = raw.year ? Number(raw.year) : null;
       let entry = trackMap.get(uniqueKey);
 
       if (!entry) {
         entry = {
+          deezerId: raw.deezerId || null,
           uniqueKey,
           title: cleanTitle,
           rawTitle: raw.title,
           artist: raw.artist,
-          genre: raw.genre || query,
-          year: raw.year || "",
+          genre: raw.genre || rawQuery,
+          year,
           previewUrl: raw.previewUrl || "",
           artwork: raw.artwork || "",
           rank,
-          playlistAppearances: 0,
-          inItunes: false,
+          inItunes: source === "itunes",
         };
         trackMap.set(uniqueKey, entry);
       } else {
         if (rank > entry.rank) entry.rank = rank;
+        if (raw.deezerId && !entry.deezerId) entry.deezerId = raw.deezerId;
         if (!entry.previewUrl && raw.previewUrl) entry.previewUrl = raw.previewUrl;
         if (!entry.artwork && raw.artwork) entry.artwork = raw.artwork;
-        if (!entry.year && raw.year) entry.year = raw.year;
+        if (source === "itunes") entry.inItunes = true;
+        // Conservar siempre el año original más antiguo entre fuentes (evita reediciones en compilatorios)
+        if (year && (!entry.year || year < entry.year)) {
+          entry.year = year;
+        }
       }
-
-      if (sourceType === "playlist") entry.playlistAppearances += 1;
-      if (sourceType === "itunes") entry.inItunes = true;
     };
 
-    // Ejecutar en paralelo:
-    // 1. Búsqueda directa por ranking de pista para cada término conceptual
-    // 2. Consenso de las 6 playlists más populares del tema
-    // 3. Top 50 de iTunes para validar reconocimiento cruzado
-    const rankingPromises = terms.slice(0, 3).map((t) =>
-      fetchJsonp(`https://api.deezer.com/search?q=${encodeURIComponent(t)}&order=RANKING&limit=50`)
-    );
+    // 1. Consultar ranking individual de canciones en Deezer (sin playlists) + catálogo iTunes con fecha
+    const encodedCore = encodeURIComponent(intent.coreQuery);
+    const deezerUrls = [
+      `https://api.deezer.com/search?q=${encodedCore}&order=RANKING&limit=100&index=0`,
+      `https://api.deezer.com/search?q=${encodedCore}&order=RANKING&limit=100&index=100`,
+    ];
 
-    const [playlistTracks, itunesTracks, ...rankingResults] = await Promise.all([
-      this.fetchMultiPlaylistConsensus(terms[0]),
-      this.fetchItunesPool(terms[0]),
-      ...rankingPromises,
+    // Si busca música antigua/clásica, añadir una búsqueda con año ancla para rescatar clásicos históricos
+    if (intent.hasEraFilter && intent.maxYear <= 2013) {
+      const anchorYear = Math.min(intent.maxYear, 2006);
+      deezerUrls.push(
+        `https://api.deezer.com/search?q=${encodeURIComponent(`${intent.coreQuery} ${anchorYear}`)}&order=RANKING&limit=80`
+      );
+    }
+
+    const [itunesTracks, ...deezerResponses] = await Promise.all([
+      this.fetchItunesTracks(intent.coreQuery),
+      ...deezerUrls.map((u) => fetchJsonp(u).catch(() => ({ data: [] }))),
     ]);
 
-    rankingResults.forEach((res) => {
+    deezerResponses.forEach((res) => {
       (res?.data || []).forEach((t) =>
-        registerTrack(
+        registerCandidate(
           {
+            deezerId: t.id,
             title: t.title,
             artist: t.artist?.name || "",
             previewUrl: t.preview || "",
             artwork: t.album?.cover_medium || "",
             rank: t.rank || 0,
-            genre: query,
+            genre: rawQuery,
           },
-          "ranking"
+          "deezer"
         )
       );
     });
 
-    playlistTracks.forEach((t) =>
-      registerTrack(
-        {
-          title: t.title,
-          artist: t.artist?.name || "",
-          previewUrl: t.preview || "",
-          artwork: t.album?.cover_medium || "",
-          rank: t.rank || 0,
-          genre: query,
-        },
-        "playlist"
-      )
-    );
+    itunesTracks.forEach((t) => registerCandidate(t, "itunes"));
 
-    itunesTracks.forEach((t) => registerTrack(t, "itunes"));
-
-    // Calcular Puntaje de Reconocimiento para cada canción:
-    // Combina popularidad real de la pista (rank) + repetición en playlists + presencia en iTunes
-    const scored = Array.from(trackMap.values()).map((item) => {
-      const consensusBonus = item.playlistAppearances * 160000;
-      const crossPlatformBonus = item.inItunes ? 120000 : 0;
-      return {
-        ...item,
-        recognitionScore: item.rank + consensusBonus + crossPlatformBonus,
-      };
+    // 2. Ordenar por popularidad real de la canción (rank) de mayor a menor
+    let candidates = Array.from(trackMap.values()).sort((a, b) => {
+      const scoreA = a.rank + (a.inItunes ? 90000 : 0);
+      const scoreB = b.rank + (b.inItunes ? 90000 : 0);
+      return scoreB - scoreA;
     });
 
-    // Ordenar de más reconocida a menos reconocida
-    scored.sort((a, b) => b.recognitionScore - a.recognitionScore);
+    // 3. Si hay filtro de época (ej. "antiguo", "90s", "2016"), verificar la fecha real de cada pista
+    if (intent.hasEraFilter) {
+      // Descartar de inmediato las que ya sabemos por iTunes que son de otro año
+      const preFiltered = candidates.filter((c) => !c.year || this.isYearValid(c.year, intent));
 
-    // Filtro anti-desconocidas ("de mil visitas"):
-    // Exige que la pista tenga alto volumen real de reproducciones (rank >= 360k),
-    // o consenso en múltiples playlists (2+ playlists con rank >= 240k),
-    // o validación cruzada con iTunes (rank >= 260k).
-    const recognized = scored.filter(
-      (item) =>
-        item.rank >= 360000 ||
-        (item.playlistAppearances >= 2 && item.rank >= 240000) ||
-        (item.inItunes && item.rank >= 260000)
-    );
+      // Verificar en paralelo el release_date exacto en Deezer para los 55 candidatos más populares
+      const toVerify = preFiltered.slice(0, 55);
+      await Promise.allSettled(
+        toVerify.map(async (item) => {
+          if (!item.deezerId) return;
+          const details = await fetchJsonp(`https://api.deezer.com/track/${item.deezerId}`, 4500);
+          if (details?.release_date) {
+            const dzYear = Number(details.release_date.slice(0, 4));
+            if (!Number.isNaN(dzYear)) {
+              item.year = item.year ? Math.min(item.year, dzYear) : dzYear;
+            }
+          }
+          if (details?.rank && details.rank > item.rank) {
+            item.rank = details.rank;
+          }
+        })
+      );
 
-    if (recognized.length >= 12) {
-      return recognized.slice(0, 65);
+      // Aplicar el filtro estricto de año: ninguna canción fuera de época puede pasar
+      candidates = toVerify.filter((item) => this.isYearValid(item.year, intent));
     }
 
-    // Si es un nicho muy específico con pocas pistas masivas, tomar el top 30 más conocido
-    return scored.slice(0, 30);
-  }
-
-  // Extrae canciones de las 6 playlists más seguidas para medir qué temas se repiten por consenso
-  async fetchMultiPlaylistConsensus(term) {
-    try {
-      const plRes = await fetchJsonp(
-        `https://api.deezer.com/search/playlist?q=${encodeURIComponent(term)}&limit=10`
-      );
-      const topPlaylists = (plRes?.data || [])
-        .filter((p) => p.id && p.nb_tracks >= 10)
-        .slice(0, 6);
-
-      if (topPlaylists.length === 0) return [];
-
-      const details = await Promise.allSettled(
-        topPlaylists.map((p) => fetchJsonp(`https://api.deezer.com/playlist/${p.id}`))
-      );
-
-      const tracks = [];
-      details.forEach((d) => {
-        if (d.status === "fulfilled" && d.value?.tracks?.data) {
-          tracks.push(...d.value.tracks.data);
-        }
-      });
-      return tracks;
-    } catch (_) {
-      return [];
+    // 4. Filtro de popularidad mínima para evitar canciones desconocidas ("de mil visitas")
+    const popularOnly = candidates.filter((c) => c.rank >= 420000);
+    if (popularOnly.length >= 10) {
+      return popularOnly.slice(0, 55);
     }
+
+    // Si es un género de nicho, quedarse con las 25 pistas más reproducidas que cumplan la época
+    return candidates.slice(0, 25);
   }
 
-  async fetchItunesPool(term) {
+  async fetchItunesTracks(term) {
     try {
-      const res = await fetch(
-        `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=song&limit=50`
-      );
-      const data = await res.json();
-      return (data.results || []).map((t, index) => ({
+      const encoded = encodeURIComponent(term);
+      const [resUS, resMX] = await Promise.all([
+        fetch(`https://itunes.apple.com/search?term=${encoded}&media=music&entity=song&country=US&limit=150`).then((r) => r.json()),
+        fetch(`https://itunes.apple.com/search?term=${encoded}&media=music&entity=song&country=MX&limit=150`).then((r) => r.json()),
+      ]);
+
+      const combined = [...(resUS.results || []), ...(resMX.results || [])];
+      return combined.map((t, index) => ({
         title: t.trackName,
         artist: t.artistName,
         previewUrl: t.previewUrl,
         artwork: t.artworkUrl100 ? t.artworkUrl100.replace("100x100bb", "300x300bb") : "",
-        rank: Math.max(200000, 500000 - index * 6000),
+        rank: Math.max(250000, 520000 - (index % 150) * 2000),
         genre: t.primaryGenreName || "Música",
-        year: t.releaseDate ? new Date(t.releaseDate).getFullYear() : "",
+        year: t.releaseDate ? new Date(t.releaseDate).getFullYear() : null,
       }));
     } catch (_) {
       return [];
@@ -364,12 +393,12 @@ class CustomCatalog {
         artist: t.artist?.name || "",
         previewUrl: t.preview || "",
         artwork: t.album?.cover_medium || "",
-        rank: t.rank || 800000,
+        rank: t.rank || 850000,
         genre: "Top Global",
         year: "",
       }));
     } catch (_) {
-      return this.fetchItunesPool("top hits");
+      return this.fetchItunesTracks("top hits");
     }
   }
 
