@@ -16,30 +16,28 @@
       </div>
     </header>
 
-    <!-- Buscador libre de temática / artista / género -->
+    <!-- Buscador limpio de temática -->
     <section class="topic-box">
       <div class="topic-search-bar">
         <input
           type="text"
           id="themeSearchInput"
-          placeholder="Escribe lo que quieras: artista, anime, género, año..."
+          placeholder="Busca aquí tu temática, artista o género..."
           autocomplete="off"
         />
         <button class="btn-topic-search" id="themeSearchBtn">🔍 Buscar</button>
       </div>
 
-      <div class="quick-tags" id="quickTags">
-        <button type="button" class="tag-btn active" data-query="">🎲 Mix Global</button>
-        <button type="button" class="tag-btn" data-query="TikTok Hits 2026">📱 TikTok 2026</button>
-        <button type="button" class="tag-btn" data-query="Reggaeton Hits">🔥 Reggaeton</button>
-        <button type="button" class="tag-btn" data-query="Rock Classics">🎸 Rock</button>
-        <button type="button" class="tag-btn" data-query="Anime Opening">⛩️ Anime</button>
-        <button type="button" class="tag-btn" data-query="80s Hits">📼 80s</button>
-      </div>
-
       <div class="active-topic-bar">
         <span id="activeTopicLabel">Jugando: <strong>Mix Global</strong></span>
-        <button class="btn-reshuffle" id="newPoolBtn" title="Mezclar canciones">🔀 Mezclar</button>
+        <div class="topic-actions">
+          <button class="btn-reshuffle hidden" id="resetTopicBtn" title="Volver al modo aleatorio global">
+            🎲 Mix Global
+          </button>
+          <button class="btn-reshuffle" id="newPoolBtn" title="Mezclar canciones">
+            🔀 Mezclar
+          </button>
+        </div>
       </div>
     </section>
 
