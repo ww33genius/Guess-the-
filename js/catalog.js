@@ -116,12 +116,16 @@ class CustomCatalog {
     const song = this.buffer.pop();
     this.playedKeys.add(song.uniqueKey);
 
+    if (this.buffer.length < 10 && !this.isFetching) {
+      this.fillBuffer();
+    }
+
     if (!song.previewUrl) {
       const fallback = await this.fetchItunesFallback(`${song.title} ${song.artist}`);
       if (fallback) {
         song.previewUrl = fallback.previewUrl;
         if (!song.artwork) song.artwork = fallback.artwork;
-      } else if (retryDepth < 6 && this.buffer.length > 0) {
+      } else if (retryDepth < 8 && this.buffer.length > 0) {
         return this.getNextSong(retryDepth + 1);
       } else {
         throw new Error("NO_RESULTS");
@@ -220,7 +224,9 @@ class CustomCatalog {
         ? await this.discoverPopularTracks(this.customQuery)
         : await this.searchGlobalCharts();
 
-      this.buffer.push(...shuffleList(candidates));
+      const existingKeys = new Set(this.buffer.map((s) => s.uniqueKey));
+      const fresh = candidates.filter((c) => !existingKeys.has(c.uniqueKey));
+      this.buffer.push(...shuffleList(fresh));
     } finally {
       this.isFetching = false;
     }
