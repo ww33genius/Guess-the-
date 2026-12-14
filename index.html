@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Guess Hub — Adivina la Canción</title>
+  <title>Guess Hub — Catálogo Infinito</title>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
@@ -11,21 +11,19 @@
     <header class="header">
       <h1>🎧 Guess Hub</h1>
       <div class="controls-top">
-        <span class="deck-badge" id="deckBadge">0 / 0</span>
+        <span class="pool-badge" id="poolBadge" title="Canciones listas en búfer">∞ Catálogo</span>
         <span class="streak-badge" id="streakBadge">🔥 Racha: 0</span>
       </div>
     </header>
 
-    <!-- Barra de temática y aleatorización -->
+    <!-- Selector de temática y salto aleatorio -->
     <section class="filter-bar">
       <div class="genre-control">
         <label for="genreSelect">Temática:</label>
-        <select id="genreSelect" aria-label="Seleccionar género musical">
-          <option value="all">🎲 Todos los géneros (Mix)</option>
-        </select>
+        <select id="genreSelect" aria-label="Seleccionar temática musical"></select>
       </div>
-      <button class="btn-shuffle" id="shuffleBtn" title="Volver a mezclar canciones">
-        🔀 Mezclar
+      <button class="btn-shuffle" id="newPoolBtn" title="Explorar otro sector del catálogo">
+        🎲 Otro lote
       </button>
     </section>
 
@@ -47,16 +45,16 @@
           </div>
         </div>
 
-        <button class="btn-play" id="playBtn" disabled>Cargando audio...</button>
+        <button class="btn-play" id="playBtn" disabled>Explorando catálogo...</button>
       </section>
 
-      <!-- Formulario de respuesta -->
+      <!-- Formulario con autocompletado en vivo -->
       <section class="guess-section" id="guessSection">
         <div class="autocomplete-wrapper">
           <input
             type="text"
             id="guessInput"
-            placeholder="Escribe el nombre de la canción o artista..."
+            placeholder="Busca cualquier canción o artista..."
             autocomplete="off"
           />
           <ul class="suggestions-list" id="suggestionsList"></ul>
@@ -75,7 +73,7 @@
           <span class="result-status" id="resultStatus"></span>
           <h2 id="resultTitle"></h2>
           <p id="resultArtist"></p>
-          <span class="genre-tag" id="resultGenre"></span>
+          <span class="genre-tag" id="resultMeta"></span>
           <audio id="fullPreviewAudio" controls></audio>
           <div class="result-actions">
             <button class="btn-share" id="shareBtn">📋 Compartir</button>
@@ -86,6 +84,7 @@
     </main>
   </div>
 
+  <script src="js/catalog.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
