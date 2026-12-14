@@ -11,16 +11,23 @@
     <header class="header">
       <h1>🎧 Guess Hub</h1>
       <div class="controls-top">
-        <select id="categorySelect" aria-label="Seleccionar categoría">
-          <option value="songs">🎵 Canciones</option>
-          <!-- Futuras categorías:
-          <option value="movies">🎬 Películas</option>
-          <option value="games">🎮 Videojuegos</option>
-          -->
-        </select>
+        <span class="deck-badge" id="deckBadge">0 / 0</span>
         <span class="streak-badge" id="streakBadge">🔥 Racha: 0</span>
       </div>
     </header>
+
+    <!-- Barra de temática y aleatorización -->
+    <section class="filter-bar">
+      <div class="genre-control">
+        <label for="genreSelect">Temática:</label>
+        <select id="genreSelect" aria-label="Seleccionar género musical">
+          <option value="all">🎲 Todos los géneros (Mix)</option>
+        </select>
+      </div>
+      <button class="btn-shuffle" id="shuffleBtn" title="Volver a mezclar canciones">
+        🔀 Mezclar
+      </button>
+    </section>
 
     <main>
       <!-- Historial de 6 intentos -->
@@ -61,13 +68,14 @@
         </div>
       </section>
 
-      <!-- Tarjeta de resultado al terminar la ronda -->
+      <!-- Tarjeta de resultado -->
       <section class="result-card hidden" id="resultCard">
         <img id="resultCover" src="" alt="Carátula del álbum" />
         <div class="result-info">
           <span class="result-status" id="resultStatus"></span>
           <h2 id="resultTitle"></h2>
           <p id="resultArtist"></p>
+          <span class="genre-tag" id="resultGenre"></span>
           <audio id="fullPreviewAudio" controls></audio>
           <div class="result-actions">
             <button class="btn-share" id="shareBtn">📋 Compartir</button>
