@@ -5,18 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Generador de JSON — iTunes Lookup</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #121212; color: #f5f5f5; padding: 2rem; max-width: 700px; margin: auto; }
+    body { font-family: system-ui, sans-serif; background: #121212; color: #f5f5f5; padding: 2rem; max-width: 720px; margin: auto; }
     .search-bar { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; }
-    input { flex: 1; padding: 0.75rem; border-radius: 6px; border: 1px solid #333; background: #1e1e1e; color: #fff; font-size: 1rem; }
-    button { padding: 0.75rem 1.2rem; border-radius: 6px; border: none; background: #1db954; color: #000; font-weight: 700; cursor: pointer; }
-    .item { background: #1e1e1e; border: 1px solid #333; padding: 1rem; border-radius: 8px; margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-    .meta { display: flex; align-items: center; gap: 0.75rem; }
+    input, select { padding: 0.7rem; border-radius: 6px; border: 1px solid #333; background: #1e1e1e; color: #fff; font-size: 0.95rem; }
+    input { flex: 1; }
+    button { padding: 0.7rem 1.1rem; border-radius: 6px; border: none; background: #1db954; color: #000; font-weight: 700; cursor: pointer; }
+    .item { background: #1e1e1e; border: 1px solid #333; padding: 1rem; border-radius: 8px; margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    .meta { display: flex; align-items: center; gap: 0.75rem; flex: 1; }
+    .actions { display: flex; flex-direction: column; gap: 0.4rem; }
     img { width: 56px; height: 56px; border-radius: 6px; }
     audio { height: 32px; max-width: 210px; }
   </style>
 </head>
 <body>
-  <h2>🛠️ Buscador de <code>itunesId</code> para <code>songs.json</code></h2>
+  <h2>🛠️ Buscador de canciones por temática</h2>
   <div class="search-bar">
     <input type="text" id="q" placeholder="Ej: Daft Punk One More Time" />
     <button id="searchBtn">Buscar</button>
@@ -26,6 +28,7 @@
   <script>
     const qInput = document.getElementById("q");
     const resultsDiv = document.getElementById("results");
+    const GENRES = ["Pop", "Rock", "Rock en Español", "Pop Latino", "Urbano / Reggaeton", "Electrónica", "Clásicos 80s", "Anime / OST"];
 
     async function search() {
       const term = qInput.value.trim();
@@ -35,34 +38,43 @@
       const data = await res.json();
 
       resultsDiv.innerHTML = data.results
-        .map((t) => {
-          const obj = {
-            id: `song_${t.trackId}`,
-            title: t.trackName,
-            artist: t.artistName,
-            itunesId: String(t.trackId),
-            query: `${t.artistName} ${t.trackName}`,
-          };
-          const jsonStr = JSON.stringify(obj, null, 2);
+        .map((t, idx) => {
+          const defaultGenre = GENRES.includes(t.primaryGenreName) ? t.primaryGenreName : "Pop";
+          const optionsHtml = GENRES.map(
+            (g) => `<option value="${g}" ${g === defaultGenre ? "selected" : ""}>${g}</option>`
+          ).join("");
+
           return `
             <div class="item">
               <div class="meta">
                 <img src="${t.artworkUrl100}" alt="" />
                 <div>
                   <strong>${t.trackName}</strong><br/>
-                  <small>${t.artistName} • ID: ${t.trackId}</small><br/>
+                  <small>${t.artistName} • iTunes: ${t.primaryGenreName}</small><br/>
                   <audio controls src="${t.previewUrl}"></audio>
                 </div>
               </div>
-              <button onclick='copyJson(this, ${JSON.stringify(jsonStr)})'>Copiar JSON</button>
+              <div class="actions">
+                <select id="genre_${idx}">${optionsHtml}</select>
+                <button onclick='copyTrack(this, ${idx}, ${JSON.stringify(t)})'>Copiar JSON</button>
+              </div>
             </div>
           `;
         })
         .join("");
     }
 
-    function copyJson(btn, str) {
-      navigator.clipboard.writeText(str + ",");
+    function copyTrack(btn, idx, t) {
+      const selectedGenre = document.getElementById(`genre_${idx}`).value;
+      const obj = {
+        id: `song_${t.trackId}`,
+        title: t.trackName,
+        artist: t.artistName,
+        genre: selectedGenre,
+        itunesId: String(t.trackId),
+        query: `${t.artistName} ${t.trackName}`,
+      };
+      navigator.clipboard.writeText(JSON.stringify(obj, null, 2) + ",");
       btn.textContent = "✅ Copiado";
       setTimeout(() => (btn.textContent = "Copiar JSON"), 1500);
     }
