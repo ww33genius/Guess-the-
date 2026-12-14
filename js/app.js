@@ -67,18 +67,19 @@ function renderStepMarkers() {
     .join("");
 }
 
-function applyCustomTopic(query) {
-  const cleanQuery = query.trim();
-  catalog.setCustomQuery(cleanQuery);
-
-  if (cleanQuery) {
-    els.activeTopicLabel.innerHTML = `Jugando: <strong>"${escapeHtml(cleanQuery)}"</strong>`;
+function updateTopicHeader() {
+  if (catalog.customQuery) {
+    els.activeTopicLabel.innerHTML = `Jugando: <strong>"${escapeHtml(catalog.customQuery)}"</strong> • Top Éxitos`;
     els.resetTopicBtn.classList.remove("hidden");
   } else {
     els.activeTopicLabel.innerHTML = `Jugando: <strong>Mix Global</strong>`;
     els.resetTopicBtn.classList.add("hidden");
   }
+}
 
+function applyCustomTopic(query) {
+  catalog.setCustomQuery(query);
+  updateTopicHeader();
   startNewRound();
 }
 
@@ -97,7 +98,7 @@ async function startNewRound() {
   els.guessInput.value = "";
   els.suggestionsList.innerHTML = "";
   els.playBtn.disabled = true;
-  els.playBtn.textContent = "Buscando canción...";
+  els.playBtn.textContent = "Buscando éxitos relacionados...";
   els.streakBadge.textContent = `🔥 Racha: ${state.streak}`;
 
   renderAttempts();
@@ -105,6 +106,7 @@ async function startNewRound() {
 
   try {
     state.currentSong = await catalog.getNextSong();
+    updateTopicHeader();
     audio.src = state.currentSong.previewUrl;
     els.poolBadge.textContent = `🎵 ${catalog.buffer.length + 1} en cola`;
     els.playBtn.disabled = false;
