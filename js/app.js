@@ -260,7 +260,6 @@ function endRound(won) {
   els.resultCard.classList.remove("hidden");
 }
 
-// Autocompletado en tiempo real para adivinar la canción
 function handleInputAutocomplete() {
   clearTimeout(searchDebounce);
   const query = els.guessInput.value.trim();
@@ -320,7 +319,7 @@ function shareResult() {
   setTimeout(() => (els.shareBtn.textContent = "📋 Compartir"), 2000);
 }
 
-// Eventos del buscador de temática
+// Eventos
 els.themeSearchBtn.addEventListener("click", () => {
   applyCustomTopic(els.themeSearchInput.value);
 });
@@ -341,7 +340,6 @@ els.newPoolBtn.addEventListener("click", () => {
   startNewRound();
 });
 
-// Eventos del reproductor y juego
 els.playBtn.addEventListener("click", togglePlay);
 els.submitBtn.addEventListener("click", handleGuess);
 els.skipBtn.addEventListener("click", handleSkip);

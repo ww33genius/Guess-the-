@@ -180,7 +180,7 @@ class CustomCatalog {
       norm = norm.replace(exactYearMatch[0], "");
     }
 
-    // Limpiar conectores sobrantes ("de", "los", "las", "del", "musica", "canciones")
+    // Limpiar conectores sobrantes
     let coreQuery = norm
       .replace(/\b(de|los|las|del|el|la|musica|canciones|temas|hits)\b/g, " ")
       .replace(/\s+/g, " ")
@@ -190,7 +190,6 @@ class CustomCatalog {
       coreQuery = "hits";
     }
 
-    // Mapear conceptos generales si aplican
     for (const rule of CONCEPT_MAP) {
       if (rule.pattern.test(coreQuery)) {
         coreQuery = rule.baseQuery;
@@ -227,7 +226,6 @@ class CustomCatalog {
     }
   }
 
-  // Motor principal: 100% basado en popularidad individual de canción (rank) + verificación de año real
   async discoverPopularTracks(rawQuery) {
     const intent = this.parseQueryIntent(rawQuery);
     const allowJunk = JUNK_REGEX.test(rawQuery);
@@ -269,21 +267,18 @@ class CustomCatalog {
         if (!entry.previewUrl && raw.previewUrl) entry.previewUrl = raw.previewUrl;
         if (!entry.artwork && raw.artwork) entry.artwork = raw.artwork;
         if (source === "itunes") entry.inItunes = true;
-        // Conservar siempre el año original más antiguo entre fuentes (evita reediciones en compilatorios)
         if (year && (!entry.year || year < entry.year)) {
           entry.year = year;
         }
       }
     };
 
-    // 1. Consultar ranking individual de canciones en Deezer (sin playlists) + catálogo iTunes con fecha
     const encodedCore = encodeURIComponent(intent.coreQuery);
     const deezerUrls = [
       `https://api.deezer.com/search?q=${encodedCore}&order=RANKING&limit=100&index=0`,
       `https://api.deezer.com/search?q=${encodedCore}&order=RANKING&limit=100&index=100`,
     ];
 
-    // Si busca música antigua/clásica, añadir una búsqueda con año ancla para rescatar clásicos históricos
     if (intent.hasEraFilter && intent.maxYear <= 2013) {
       const anchorYear = Math.min(intent.maxYear, 2006);
       deezerUrls.push(
@@ -315,20 +310,16 @@ class CustomCatalog {
 
     itunesTracks.forEach((t) => registerCandidate(t, "itunes"));
 
-    // 2. Ordenar por popularidad real de la canción (rank) de mayor a menor
     let candidates = Array.from(trackMap.values()).sort((a, b) => {
       const scoreA = a.rank + (a.inItunes ? 90000 : 0);
       const scoreB = b.rank + (b.inItunes ? 90000 : 0);
       return scoreB - scoreA;
     });
 
-    // 3. Si hay filtro de época (ej. "antiguo", "90s", "2016"), verificar la fecha real de cada pista
     if (intent.hasEraFilter) {
-      // Descartar de inmediato las que ya sabemos por iTunes que son de otro año
       const preFiltered = candidates.filter((c) => !c.year || this.isYearValid(c.year, intent));
-
-      // Verificar en paralelo el release_date exacto en Deezer para los 55 candidatos más populares
       const toVerify = preFiltered.slice(0, 55);
+
       await Promise.allSettled(
         toVerify.map(async (item) => {
           if (!item.deezerId) return;
@@ -345,17 +336,14 @@ class CustomCatalog {
         })
       );
 
-      // Aplicar el filtro estricto de año: ninguna canción fuera de época puede pasar
       candidates = toVerify.filter((item) => this.isYearValid(item.year, intent));
     }
 
-    // 4. Filtro de popularidad mínima para evitar canciones desconocidas ("de mil visitas")
     const popularOnly = candidates.filter((c) => c.rank >= 420000);
     if (popularOnly.length >= 10) {
       return popularOnly.slice(0, 55);
     }
 
-    // Si es un género de nicho, quedarse con las 25 pistas más reproducidas que cumplan la época
     return candidates.slice(0, 25);
   }
 
@@ -382,7 +370,6 @@ class CustomCatalog {
     }
   }
 
-  // Mix Global: Top 100 mundial real
   async searchGlobalCharts() {
     try {
       const chart = await fetchJsonp("https://api.deezer.com/chart/0/tracks?limit=100");
@@ -419,7 +406,6 @@ class CustomCatalog {
     }
   }
 
-  // Autocompletado en vivo ordenado por fama
   async searchLiveSuggestions(query) {
     try {
       const res = await fetchJsonp(
